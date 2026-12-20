@@ -22,6 +22,79 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// ---- Caldera Dawn Patrol preflight (authored for this entry) ----
+// The patrol only flies whole: before anything is copied to the output,
+// verify every piece the game actually loads is present and non-empty —
+// the page, each ES module under game/src/, and the four screenshots the
+// dossier shows. A missing piece aborts here with its name, instead of
+// handing the judge a game that boots to a blank canvas.
+interface PatrolManifest {
+  title: string;
+  page: string;
+  modules: readonly string[];
+  screenshots: readonly string[];
+  objectives: readonly string[];
+}
+
+const PATROL: PatrolManifest = {
+  title: 'Caldera Dawn Patrol',
+  page: 'game/index.html',
+  modules: [
+    'game/src/main.js',
+    'game/src/flight-model.js',
+    'game/src/input.js',
+    'game/src/terrain.js',
+    'game/src/aircraft.js',
+    'game/src/hud.js',
+    'game/src/missions.js',
+    'game/src/audio.js',
+    'game/src/shots.js',
+  ],
+  screenshots: [
+    'screenshots/1-cover.jpg',
+    'screenshots/2-rings.jpg',
+    'screenshots/3-cockpit.jpg',
+    'screenshots/4-landing.jpg',
+  ],
+  objectives: [
+    'Thread the dawn rings',
+    'Low pass over harbour beacon (<400 ft)',
+    'Land on runway 09 — gear down (G)',
+  ],
+};
+
+/**
+ * Check the manifest against the files beside main.ts. Returns the total
+ * byte size of the game tree (page + modules) for the log line; throws an
+ * Error naming every missing or empty piece when the patrol is incomplete.
+ */
+function preflightPatrol(manifest: PatrolManifest): number {
+  const required = [manifest.page, ...manifest.modules, ...manifest.screenshots];
+  const missing: string[] = [];
+  let gameBytes = 0;
+  for (const rel of required) {
+    const path = join(here, rel);
+    if (!existsSync(path) || !lstatSync(path).isFile() || lstatSync(path).size === 0) {
+      missing.push(rel);
+    } else if (rel.startsWith('game/')) {
+      gameBytes += lstatSync(path).size;
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `${manifest.title} preflight failed — missing or empty: ${missing.join(', ')}`,
+    );
+  }
+  return gameBytes;
+}
+
+const patrolGameBytes = preflightPatrol(PATROL);
+console.log(
+  `${PATROL.title} preflight ok: ${PATROL.modules.length} modules, ` +
+    `${PATROL.screenshots.length} screenshots, ${PATROL.objectives.length} objectives, ` +
+    `${patrolGameBytes} game bytes`,
+);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
